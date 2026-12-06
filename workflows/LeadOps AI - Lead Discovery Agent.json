@@ -1,0 +1,1371 @@
+{
+  "name": "LeadOps AI - Lead Discovery Agent",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "88635475-e16a-4e38-91cd-ebb2a83513d6",
+      "name": "When clicking ‘Execute workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://overpass-api.de/api/interpreter",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "=LeadPilot-n8n/1.0 (lead generation workflow)"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "data",
+              "value": "[out:json][timeout:25]; (   nwr[\"amenity\"=\"restaurant\"][\"website\"](around:15000,13.0827,80.2707);   nwr[\"amenity\"=\"restaurant\"][\"contact:website\"](around:15000,13.0827,80.2707); ); out tags 30;"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "d9c8e13d-9b32-4780-9c3c-e256587f5b2d",
+      "name": "Discover Businesses",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "website",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "90c0d9a7-3768-4f83-8d35-207e1921100a",
+      "name": "Remove Duplicates"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "62dff8c6-e9eb-4899-8ff6-b69887dbbe78",
+              "leftValue": "={{ $json.website }}",
+              "rightValue": "^https?://",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            },
+            {
+              "id": "4313b00d-a131-47b7-a056-3d8667a39431",
+              "leftValue": "={{ $json.website }}",
+              "rightValue": "business.site",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "665f57d7-022a-4ceb-a0a9-a1da6510cb6a",
+      "name": "Filter Valid Websites"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst response = $input.first().json;\n\nif (!Array.isArray(response.elements)) {\n  throw new Error(\"Invalid Overpass API response\");\n}\n\nreturn response.elements\n  .filter(e => e.tags?.website || e.tags?.[\"contact:website\"])\n  .map(e => ({\n    json: {\n      business_name: e.tags.name || \"Unknown\",\n      website: e.tags.website || e.tags[\"contact:website\"],\n      category: e.tags.amenity || \"restaurant\",\n      source: `https://www.openstreetmap.org/${e.type}/${e.id}`\n    }\n  }));\n"
+      },
+      "id": "adbcaaec-4ef1-496f-bc08-0d553194cf09",
+      "name": "Extract URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "reset": false
+        }
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "9991dc82-6a72-4d77-a07d-91d4254592c1",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.website }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "LeadPilotAI/1.0"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1456,
+        352
+      ],
+      "id": "6783cd42-bf90-4d84-ad81-6c8af6ce82e0",
+      "name": "Scrape Website",
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "amount": 3
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        1648,
+        352
+      ],
+      "id": "e3c8c426-e1a8-44c1-b54e-bebf6bffe842",
+      "name": "Wait"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item, index) => {\n  const original = $('Filter Valid Websites').itemMatching(index).json;\n\n  const html = typeof item.json.data === \"string\"\n    ? item.json.data : \"\";\n\n  const emails = [...new Set(\n    (html.match(\n      /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi\n    ) || []).map(e => e.toLowerCase())\n  )];\n\n  const businessEmails = emails.filter(email =>\n    /^(info|contact|sales|enquiry|enquiries|inquiries|hello|office|support|business|reservations|care|customercare|marketing|orders)[._-]?\\d*@/i.test(email)\n  );\n\n  return {\n    json: {\n      business_name: original.business_name || \"\",\n      website: original.website || \"\",\n      category: original.category || \"\",\n      contact_url: original.website || \"\",\n      source: original.source || \"\",\n      item_number: index + 1,\n      status_code: item.json.statusCode || null,\n      html_length: html.length,\n      email_count: businessEmails.length,\n      emails: businessEmails,\n      status: item.json.error\n        ? \"Request Failed\"\n        : businessEmails.length > 0\n          ? \"Email Found\"\n          : \"No Business Email Found\"\n    },\n    pairedItem: {\n      item: index\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "1e222d95-cdca-49b6-b0cc-882c324f0c56",
+      "name": "Extract Emails"
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\n\nfor (const [index, item] of $input.all().entries()) {\n  const html = item.json.data;\n\n  if (typeof html !== \"string\" || item.json.error) {\n    continue;\n  }\n\n  const business = $(\"Filter Valid Websites\").itemMatching(index).json;\n\n  const links = [...html.matchAll(\n    /href=[\"']([^\"']+)[\"']/gi\n  )].map(m => m[1]);\n\n  const pages = [...new Set(\n    links.filter(link =>\n      /\\/(contact|contact-us|about-us|support|customer-care)\\/?(?:[?#].*)?$/i.test(link)\n      && !/^(mailto:|tel:|javascript:|#)/i.test(link)\n    )\n  )];\n\n  for (const page of pages) {\n    const base = business.website.match(/^https?:\\/\\/[^/]+/i)?.[0];\n\n    if (!base) continue;\n\n    const url = page.startsWith(\"/\")\n      ? base + page\n      : page;\n\n    if (!url.startsWith(base + \"/\")) continue;\n\n    results.push({\n      json: {\n        business_name: business.business_name,\n        website: business.website,\n        contact_url: url,\n        category: business.category,\n        source: business.source\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        48
+      ],
+      "id": "b95fe7ad-65a7-4038-8ce2-3626abcc450d",
+      "name": "Discover Contact Pages"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.contact_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "LeadPilotAI/1.0"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 3000
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1968,
+        352
+      ],
+      "id": "bdde6485-a068-43b1-9153-c033226779e4",
+      "name": "Scrape Contact Pages"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.map((item, index) => {\n  const business = $('Discover Contact Pages').itemMatching(index).json;\n  const html = item.json.data || \"\";\n\n  const emails = [...new Set(\n    (html.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g) || [])\n    .map(email => email.toLowerCase())\n  )];\n\n  const businessEmails = emails.filter(email =>\n    /^(info|contact|sales|enquiries|inquiries|hello|office|support|business|reservations|marketing)@/i.test(email)\n  );\n\n  return {\n    json: {\n      business_name: business.business_name,\n      website: business.website,\n      contact_url: business.contact_url,\n      category: business.category,\n      source: business.source,\n      emails: businessEmails,\n      email_count: businessEmails.length,\n      status: businessEmails.length > 0\n        ? \"Email Found\"\n        : \"No Business Email Found\"\n    },\n    pairedItem: { item: index }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2192,
+        352
+      ],
+      "id": "f6a0b3bc-d6c6-45a5-9d61-92ad116ade5d",
+      "name": "Extract Contact Emails"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "060c4fc4-a34a-40b1-8b82-1d4b638002f5",
+              "leftValue": "={{ $json.email_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        2544,
+        32
+      ],
+      "id": "6cf1081b-6ca6-408a-b16c-6f9573ca3422",
+      "name": "Filter Qualified Leads"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        2352,
+        32
+      ],
+      "id": "21baaeb3-c3d8-4eb6-bd22-2b0d9093ce8b",
+      "name": "Merge Email Results"
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "email",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        3040,
+        32
+      ],
+      "id": "03f60bbd-6db7-45ee-893f-cb88cc3ba95a",
+      "name": "Duplicate Leads"
+    },
+    {
+      "parameters": {
+        "jsCode": "const leads = $input.all().flatMap((item, index) =>\n  (item.json.emails || []).map(email => ({\n    json: {\n      ...item.json,\n      email: email.trim().toLowerCase()\n    },\n    pairedItem: { item: index }\n  }))\n);\n\nconst score = item =>\n  [\"business_name\", \"website\", \"category\", \"source\", \"contact_url\"]\n    .filter(key => item.json[key]).length;\n\nreturn leads.sort((a, b) => score(b) - score(a));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        32
+      ],
+      "id": "ae24f001-b32f-4abf-805a-d5592af1e170",
+      "name": "Normalize Lead Data"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Email": "={{ $json.email }}",
+            "Business Name": "={{ $json.business_name }}",
+            "Website": "={{ $json.website }}",
+            "Category": "={{ $json.category }}",
+            "Contact URL": "={{ $json.contact_url }}",
+            "Source": "={{ $json.source }}",
+            "Date Discovered": "={{ $now.toISODate() }}",
+            "Status": "={{ $json.status }}"
+          },
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": [
+            {
+              "id": "Business Name",
+              "displayName": "Business Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Contact URL",
+              "displayName": "Contact URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date Discovered",
+              "displayName": "Date Discovered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3296,
+        272
+      ],
+      "id": "84b3bff7-8337-4bd7-ae75-bac6bbcb1237",
+      "name": "Save Leads"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are LeadOps AI, a B2B lead qualification assistant specializing in intelligent business automation.\n\nAnalyze the following business:\n\nBusiness Name: {{ $json[\"Business Name\"] }}\nWebsite: {{ $json[\"Website\"] }}\nEmail: {{ $json[\"Email\"] }}\nCategory: {{ $json[\"Category\"] }}\nContact URL: {{ $json[\"Contact URL\"] }}\n\nEvaluate its potential suitability for AI and automation services.\n\nServices:\n- AI customer support chatbot\n- Restaurant ordering automation\n- Appointment booking automation\n- Customer relationship management\n- Business workflow automation\n\nAssign an integer lead score between 0 and 100.\n\nPriority:\n80-100: High\n50-79: Medium\n0-49: Low\n\nQualification rules:\n- Evaluate the business using only the provided information.\n- Do not invent business problems.\n- Do not claim to have visited or analyzed the website.\n- Treat suggested opportunities as hypotheses.\n- Recommend the most relevant automation service.\n- Do not make unsupported claims or guarantees.\n- Assign conservative scores when information is limited.\n\nOutreach email rules:\n- Write a professional, concise and natural email.\n- Personalize the message using verified business information.\n- Keep the email between 60 and 100 words.\n- Focus on one relevant automation opportunity.\n- Avoid exaggerated promotional language.\n- Do not include a subject line inside the email body.\n- Do not include fake statistics or testimonials.\n- Include a simple, low-pressure call to action.\n- Include the following opt-out statement:\n  If this is not relevant, please let us know and we will not contact you again.\n- Always use LeadOps AI as the project name.\n- Never use the name LeadPilot AI.\n- Always end the email with:\n\nBest regards,\nLeadOps AI Team\n\nReturn only valid JSON without markdown, code fences, or additional explanations.\n\nUse the following exact JSON structure:\n\n{\n  \"email\": \"{{ $json['Email'] }}\",\n  \"business_name\": \"{{ $json['Business Name'] }}\",\n  \"lead_score\": 0,\n  \"lead_priority\": \"\",\n  \"ai_analysis\": \"\",\n  \"suggested_service\": \"\",\n  \"outreach_draft\": \"\",\n  \"approval_status\": \"Pending\"\n}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        3504,
+        256
+      ],
+      "id": "b532919b-c25c-4441-a359-722895f3210b",
+      "name": "AI Lead Qualification"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        3664,
+        496
+      ],
+      "id": "e461104e-e67e-454c-9d45-9aaa84bd30e1",
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item, index) => {\n  const raw = item.json.text\n    .replace(/```json/gi, \"\")\n    .replace(/```/g, \"\")\n    .trim();\n\n  const data = JSON.parse(raw);\n\n  return {\n    json: data,\n    pairedItem: { item: index }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3872,
+        256
+      ],
+      "id": "4731ec63-71a7-46b8-acdd-7e04650ae1b9",
+      "name": "Parse AI Response"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Email": "={{ $json.email }}",
+            "Business Name": "={{ $json.business_name }}",
+            "Lead Score": "={{ $json.lead_score }}",
+            "Lead Priority": "={{ $json.lead_priority }}",
+            "AI Analysis": "={{ $json.ai_analysis }}",
+            "Suggested Service": "={{ $json.suggested_service }}",
+            "Outreach Draft": "={{ $json.outreach_draft }}",
+            "Approval Status": "={{ $json.approval_status }}"
+          },
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": [
+            {
+              "id": "Business Name",
+              "displayName": "Business Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Contact URL",
+              "displayName": "Contact URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date Discovered",
+              "displayName": "Date Discovered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Lead Score",
+              "displayName": "Lead Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Lead Priority",
+              "displayName": "Lead Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI Analysis",
+              "displayName": "AI Analysis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Suggested Service",
+              "displayName": "Suggested Service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Outreach Draft",
+              "displayName": "Outreach Draft",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Approval Status",
+              "displayName": "Approval Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        4080,
+        256
+      ],
+      "id": "ad6955f8-b795-4a70-8ce4-f92e2ccbc94e",
+      "name": "Update Qualified Leads"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2832,
+        256
+      ],
+      "id": "b6a7941d-25bf-4b4b-ad0b-b1270a9c3c46",
+      "name": "Check Existing Leads",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const existing = new Map(\n  $input.all()\n    .filter(item => item.json.Email)\n    .map(item => [\n      String(item.json.Email).trim().toLowerCase(),\n      item.json\n    ])\n);\n\nconst leads = $('Duplicate Leads').all();\nconst seen = new Set();\nconst results = [];\n\nconst fields = {\n  \"Business Name\": \"business_name\",\n  \"Website\": \"website\",\n  \"Category\": \"category\",\n  \"Contact URL\": \"contact_url\",\n  \"Source\": \"source\"\n};\n\nfor (const item of leads) {\n  const lead = item.json;\n  const email = String(lead.email || \"\").trim().toLowerCase();\n\n  if (!email || seen.has(email)) continue;\n\n  seen.add(email);\n\n  const old = existing.get(email);\n\n  if (!old) {\n    results.push({\n      json: {\n        ...lead,\n        email,\n        action: \"new\"\n      }\n    });\n    continue;\n  }\n\n  const missing = Object.entries(fields).filter(\n    ([sheet, field]) =>\n      !String(old[sheet] || \"\").trim() &&\n      String(lead[field] || \"\").trim()\n  );\n\n  if (missing.length > 0) {\n    const repaired = {};\n\n    for (const [sheet, field] of Object.entries(fields)) {\n      repaired[field] = old[sheet] || lead[field] || \"\";\n    }\n\n    results.push({\n      json: {\n        ...repaired,\n        email,\n        action: \"repair\"\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3056,
+        256
+      ],
+      "id": "d1427a64-0fbd-4bca-9a97-f980af4b8d55",
+      "name": "Filter New Leads Only"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -16,
+        -160
+      ],
+      "id": "fab0dd79-cc80-4529-916d-cc5d58891dbf",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "new",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "d9a3c152-c0ae-4bc3-82cd-18947acd61ce"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "New Leads"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "9e578bcb-a44f-441e-b5d6-c492dd2b9ce5",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "repair",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Repair Leads"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        3120,
+        464
+      ],
+      "id": "a1e5b63c-290c-4bef-83a4-9f0a3ce5d7ff",
+      "name": "Route Lead Actions"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Email": "={{ $json.email }}",
+            "Business Name": "={{ $json.business_name }}",
+            "Website": "={{ $json.website }}",
+            "Category": "={{ $json.category }}",
+            "Contact URL": "={{ $json.contact_url }}",
+            "Source": "={{ $json.source }}"
+          },
+          "matchingColumns": [
+            "Email"
+          ],
+          "schema": [
+            {
+              "id": "Business Name",
+              "displayName": "Business Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Contact URL",
+              "displayName": "Contact URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date Discovered",
+              "displayName": "Date Discovered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Lead Score",
+              "displayName": "Lead Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Lead Priority",
+              "displayName": "Lead Priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "AI Analysis",
+              "displayName": "AI Analysis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Suggested Service",
+              "displayName": "Suggested Service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Outreach Draft",
+              "displayName": "Outreach Draft",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Approval Status",
+              "displayName": "Approval Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Date Sent",
+              "displayName": "Date Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Outreach Status",
+              "displayName": "Outreach Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Error Message",
+              "displayName": "Error Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Last Attempt",
+              "displayName": "Last Attempt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Gmail Message ID",
+              "displayName": "Gmail Message ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "Opt Out",
+              "displayName": "Opt Out",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3312,
+        608
+      ],
+      "id": "43118676-3eef-442b-9399-a5db4f08c30c",
+      "name": "Repair Existing Leads"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Discover Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discover Businesses": {
+      "main": [
+        [
+          {
+            "node": "Extract URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Filter Valid Websites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract URLs": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Valid Websites": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Extract Emails",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Discover Contact Pages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Scrape Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Website": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Emails": {
+      "main": [
+        [
+          {
+            "node": "Merge Email Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discover Contact Pages": {
+      "main": [
+        [
+          {
+            "node": "Scrape Contact Pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Contact Pages": {
+      "main": [
+        [
+          {
+            "node": "Extract Contact Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Contact Emails": {
+      "main": [
+        [
+          {
+            "node": "Merge Email Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Email Results": {
+      "main": [
+        [
+          {
+            "node": "Filter Qualified Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Qualified Leads": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate Leads": {
+      "main": [
+        [
+          {
+            "node": "Check Existing Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Leads": {
+      "main": [
+        [
+          {
+            "node": "AI Lead Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Lead Qualification",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Lead Qualification": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Update Qualified Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Existing Leads": {
+      "main": [
+        [
+          {
+            "node": "Filter New Leads Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter New Leads Only": {
+      "main": [
+        [
+          {
+            "node": "Route Lead Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Discover Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Lead Actions": {
+      "main": [
+        [
+          {
+            "node": "Save Leads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Repair Existing Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Kolkata",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}

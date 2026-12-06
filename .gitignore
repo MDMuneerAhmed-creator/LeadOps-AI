@@ -1,0 +1,10 @@
+private-backup/
+.env
+.env.*
+!.env.example
+credentials/
+secrets/
+*.log
+.DS_Store
+__pycache__/
+node_modules/

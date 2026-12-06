@@ -1,0 +1,83 @@
+{
+  "name": "LeadOps AI - Error Recovery Agent",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "09058f35-943c-4e9f-a779-24ac52bce7e4",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "DELETE FROM public.workflow_locks\nWHERE lock_name = 'leadpilot_outreach'\nAND owner_id = $1\nRETURNING lock_name, owner_id;",
+        "options": {
+          "queryReplacement": "={{ $('Error Trigger').first().json.execution.id }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        224,
+        0
+      ],
+      "id": "3464e288-5888-458b-80f1-2a7b172ba39b",
+      "name": "Release Failed Lock",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "sendTo": "operator@example.com",
+        "subject": "LeadPilot AI - Workflow Failure",
+        "emailType": "text",
+        "message": "=Workflow: {{ $('Error Trigger').first().json.workflow.name }}  Execution ID: {{ $('Error Trigger').first().json.execution?.id || 'Unavailable' }}  Failed Node: {{ $('Error Trigger').first().json.execution?.lastNodeExecuted || 'Unknown' }}  Error: {{ $('Error Trigger').first().json.execution?.error?.message || 'Unknown error' }}  Time: {{ $now.toISO() }}  Lock cleanup attempted. Review the execution logs before restarting outreach.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "4befc7d1-9eb8-4f29-9e73-8ceebff295f5",
+      "name": "Notify Operator"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Release Failed Lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release Failed Lock": {
+      "main": [
+        [
+          {
+            "node": "Notify Operator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}
